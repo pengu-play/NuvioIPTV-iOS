@@ -260,6 +260,60 @@ def fix_ios_actuals() -> None:
                 note(f"{', '.join(additions)} import: {path.relative_to(ROOT)}")
 
 
+def fix_ios_tabs() -> None:
+    """Expose the shared Live TV screen in the iOS native tab bar.
+
+    The iOS host hardcodes four tabs in NuvioAppTab; the Compose tab bar (Android) has Live TV
+    but iOS never mapped it, so the screen exists without an entry point.
+    """
+    path = ROOT / "iosApp/iosApp/ContentView.swift"
+    if not path.exists():
+        return
+    text = read(path)
+    if "case liveTv" in text:
+        return
+    edits = [
+        (
+            '    case library = "Library"\n',
+            '    case library = "Library"\n    case liveTv = "LiveTv"\n',
+        ),
+        (
+            '    var fallbackTitle: String {\n        String(localized: String.LocalizationValue(rawValue))\n    }',
+            '    var fallbackTitle: String {\n        if self == .liveTv { return "Live TV" }\n        return String(localized: String.LocalizationValue(rawValue))\n    }',
+        ),
+        (
+            '        case "library": return .library\n',
+            '        case "library": return .library\n        case "livetv", "live tv": return .liveTv\n',
+        ),
+        (
+            '        case .library: return "NuvioTabLibrary"\n',
+            '        case .library: return "NuvioTabLibrary"\n        case .liveTv: return "NuvioTabLiveTv"\n',
+        ),
+        (
+            '        case .library: return "rectangle.stack.fill"\n',
+            '        case .library: return "rectangle.stack.fill"\n        case .liveTv: return "tv.fill"\n',
+        ),
+        (
+            '    let libraryCoordinator = TabNavigationCoordinator()\n',
+            '    let libraryCoordinator = TabNavigationCoordinator()\n    let liveTvCoordinator = TabNavigationCoordinator()\n',
+        ),
+        (
+            '        [homeCoordinator, searchCoordinator, libraryCoordinator, settingsCoordinator]',
+            '        [homeCoordinator, liveTvCoordinator, searchCoordinator, libraryCoordinator, settingsCoordinator]',
+        ),
+        (
+            '        case .library: return libraryCoordinator\n',
+            '        case .library: return libraryCoordinator\n        case .liveTv: return liveTvCoordinator\n',
+        ),
+    ]
+    for old, new in edits:
+        if old not in text:
+            raise RuntimeError(f"Live TV tab anchor not found in ContentView.swift: {old!r}")
+        text = text.replace(old, new, 1)
+    write(path, text)
+    note("Live TV tab in the iOS native tab bar")
+
+
 def verify() -> list[str]:
     problems: list[str] = []
     for base in (COMMON, IOS_MAIN, IOS_FULL, FULL_COMMON):
@@ -285,6 +339,9 @@ def verify() -> list[str]:
             for symbol in ("precomposedStringWithCanonicalMapping", "precomposedStringWithCompatibilityMapping"):
                 if f".{symbol}" in text and f"import platform.Foundation.{symbol}" not in text:
                     problems.append(f"missing {symbol} import: {rel}")
+    content = ROOT / "iosApp/iosApp/ContentView.swift"
+    if content.exists() and "case liveTv" not in read(content):
+        problems.append("Live TV tab missing from iosApp ContentView.swift")
     return problems
 
 
@@ -293,6 +350,7 @@ def main() -> int:
     ensure_dispatchers()
     fix_dispatchers_io()
     fix_ios_actuals()
+    fix_ios_tabs()
     problems = verify()
     if changed:
         print("Applied:")
