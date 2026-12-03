@@ -2,8 +2,5 @@ package com.nuvio.app.core.concurrent
 
 import kotlinx.coroutines.CoroutineDispatcher
 
-/**
- * `Dispatchers.IO` exists on the JVM but is internal/absent in Kotlin/Native. Android keeps the
- * IO pool; other platforms use the default pool for file and network work.
- */
+/** `Dispatchers.IO` is JVM-only; Android keeps the IO pool, other platforms use Default. */
 internal expect val appIoDispatcher: CoroutineDispatcher
