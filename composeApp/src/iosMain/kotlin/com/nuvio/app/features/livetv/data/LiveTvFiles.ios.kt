@@ -26,6 +26,7 @@ import platform.Foundation.NSNumber
 import platform.Foundation.NSSearchPathForDirectoriesInDomains
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSUserDomainMask
+import platform.Foundation.timeIntervalSince1970
 import platform.UIKit.UIDevice
 import platform.posix.fclose
 import platform.posix.fopen
@@ -373,7 +374,7 @@ internal actual object LiveTvFiles {
         if (!NSFileManager.defaultManager.fileExistsAtPath(path)) return null
         val file = fopen(path, "rb") ?: return null
         try {
-            val sequence = sequence {
+            val sequence = sequence<String> {
                 var carry = ByteArray(0)
                 val buffer = ByteArray(256 * 1024)
                 while (true) {
@@ -381,10 +382,10 @@ internal actual object LiveTvFiles {
                     if (count <= 0) break
                     val bytes = if (carry.isEmpty()) buffer.copyOf(count) else carry + buffer.copyOf(count)
                     val cut = validUtf8Prefix(bytes)
-                    if (cut > 0) yield(String(bytes, 0, cut, Charsets.UTF_8))
+                    if (cut > 0) yield(bytes.decodeToString(0, cut))
                     carry = bytes.copyOfRange(cut, bytes.size)
                 }
-                if (carry.isNotEmpty()) yield(String(carry, Charsets.UTF_8))
+                if (carry.isNotEmpty()) yield(carry.decodeToString())
             }
             return block(sequence)
         } finally {
