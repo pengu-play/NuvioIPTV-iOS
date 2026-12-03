@@ -328,6 +328,20 @@ def fix_ios_live_tv_files() -> None:
         note(f"iOS Live TV storage: {target.relative_to(ROOT)}")
 
 
+def fix_ios_sports() -> None:
+    """Replace the iOS Sports feed stub with a real Ktor-backed reader."""
+    template = ROOT / ".ios-build/SportsPlatform.ios.kt"
+    target = IOS_MAIN / "kotlin/com/nuvio/app/features/livetv/sports/SportsPlatform.ios.kt"
+    if not template.exists():
+        raise RuntimeError("missing .ios-build/SportsPlatform.ios.kt")
+    text = template.read_text(encoding="utf-8")
+    current = target.read_text(encoding="utf-8") if target.exists() else ""
+    if current != text:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        note(f"iOS Sports feed reader: {target.relative_to(ROOT)}")
+
+
 def verify() -> list[str]:
     problems: list[str] = []
     for base in (COMMON, IOS_MAIN, IOS_FULL, FULL_COMMON):
@@ -353,6 +367,13 @@ def verify() -> list[str]:
             for symbol in ("precomposedStringWithCanonicalMapping", "precomposedStringWithCompatibilityMapping"):
                 if f".{symbol}" in text and f"import platform.Foundation.{symbol}" not in text:
                     problems.append(f"missing {symbol} import: {rel}")
+    sports_platform = IOS_MAIN / "kotlin/com/nuvio/app/features/livetv/sports/SportsPlatform.ios.kt"
+    if sports_platform.exists():
+        text = read(sports_platform)
+        if "Nuvio iOS Sports feed reader" not in text:
+            problems.append("iOS Sports feed reader not applied")
+        if "Sports feeds aren't available on this platform yet" in text:
+            problems.append("iOS Sports feed reader still stubbed")
     live_tv_files = IOS_MAIN / "kotlin/com/nuvio/app/features/livetv/data/LiveTvFiles.ios.kt"
     if live_tv_files.exists():
         text = read(live_tv_files)
@@ -373,6 +394,7 @@ def main() -> int:
     fix_ios_actuals()
     fix_ios_tabs()
     fix_ios_live_tv_files()
+    fix_ios_sports()
     problems = verify()
     if changed:
         print("Applied:")
