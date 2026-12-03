@@ -342,6 +342,38 @@ def fix_ios_sports() -> None:
         note(f"iOS Sports feed reader: {target.relative_to(ROOT)}")
 
 
+def fix_ios_live_tv_preferences() -> None:
+    """Install Live TV preference persistence on iOS (NSUserDefaults) and start it at launch."""
+    template = ROOT / ".ios-build/LiveTvPreferencesIos.kt"
+    target = ROOT / "composeApp/src/iosMain/kotlin/com/nuvio/app/features/livetv/LiveTvPreferencesIos.kt"
+    text = template.read_text(encoding="utf-8")
+    current = target.read_text(encoding="utf-8") if target.exists() else ""
+    if current != text:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        note(f"iOS Live TV preferences: {target.relative_to(ROOT)}")
+
+    controller = IOS_MAIN / "kotlin/com/nuvio/app/MainViewController.kt"
+    if controller.exists():
+        text = read(controller)
+        changed = False
+        if "import com.nuvio.app.features.livetv.LiveTvPreferencesIos" not in text:
+            text = text.replace(
+                "import com.nuvio.app.features.autosync.AutoSyncPreferencesIos",
+                "import com.nuvio.app.features.autosync.AutoSyncPreferencesIos\nimport com.nuvio.app.features.livetv.LiveTvPreferencesIos",
+            )
+            changed = True
+        if "LiveTvPreferencesIos.initialize()" not in text:
+            text = text.replace(
+                "    AutoSyncPreferencesIos.initialize()",
+                "    AutoSyncPreferencesIos.initialize()\n    LiveTvPreferencesIos.initialize()",
+            )
+            changed = True
+        if changed:
+            write(controller, text)
+            note("iOS Live TV preferences launch hook")
+
+
 def verify() -> list[str]:
     problems: list[str] = []
     for base in (COMMON, IOS_MAIN, IOS_FULL, FULL_COMMON):
@@ -367,6 +399,12 @@ def verify() -> list[str]:
             for symbol in ("precomposedStringWithCanonicalMapping", "precomposedStringWithCompatibilityMapping"):
                 if f".{symbol}" in text and f"import platform.Foundation.{symbol}" not in text:
                     problems.append(f"missing {symbol} import: {rel}")
+    prefs = ROOT / "composeApp/src/iosMain/kotlin/com/nuvio/app/features/livetv/LiveTvPreferencesIos.kt"
+    if not prefs.exists() or "LiveTvPreferencesIos" not in read(prefs):
+        problems.append("iOS Live TV preference persistence missing")
+    controller = IOS_MAIN / "kotlin/com/nuvio/app/MainViewController.kt"
+    if controller.exists() and "LiveTvPreferencesIos.initialize()" not in read(controller):
+        problems.append("iOS Live TV preferences launch hook missing")
     sports_platform = IOS_MAIN / "kotlin/com/nuvio/app/features/livetv/sports/SportsPlatform.ios.kt"
     if sports_platform.exists():
         text = read(sports_platform)
@@ -395,6 +433,7 @@ def main() -> int:
     fix_ios_tabs()
     fix_ios_live_tv_files()
     fix_ios_sports()
+    fix_ios_live_tv_preferences()
     problems = verify()
     if changed:
         print("Applied:")
