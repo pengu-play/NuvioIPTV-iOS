@@ -1,5 +1,6 @@
 package com.nuvio.app.features.settings
 
+import com.nuvio.app.core.concurrent.appIoDispatcher
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -16,7 +17,6 @@ import androidx.compose.ui.unit.dp
 import com.nuvio.app.features.player.thumbs.SEEK_THUMB_STORAGE_CHOICES
 import com.nuvio.app.features.player.thumbs.SeekThumbWhen
 import com.nuvio.app.features.player.thumbs.SeekThumbsPlatform
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 
@@ -32,7 +32,7 @@ internal fun PlaybackSeekThumbnailSettings(isTablet: Boolean) {
     var savedBytes by remember { mutableStateOf<Long?>(null) }
     var refresh by remember { mutableIntStateOf(0) }
     LaunchedEffect(refresh, s.enabled) {
-        savedBytes = withContext(Dispatchers.IO) { runCatching { SeekThumbsPlatform.savedBytes() }.getOrNull() }
+        savedBytes = withContext(appIoDispatcher) { runCatching { SeekThumbsPlatform.savedBytes() }.getOrNull() }
     }
     val padding = Modifier.padding(horizontal = if (isTablet) 20.dp else 16.dp, vertical = 6.dp)
 

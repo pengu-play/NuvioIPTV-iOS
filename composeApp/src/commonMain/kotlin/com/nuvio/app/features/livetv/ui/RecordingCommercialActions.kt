@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.ui
 
+import com.nuvio.app.core.concurrent.appIoDispatcher
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Search
@@ -20,7 +21,6 @@ import com.nuvio.app.features.livetv.record.*
 import com.nuvio.app.features.profiles.ProfileRepository
 import nuvio.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 @Composable
@@ -40,7 +40,7 @@ internal fun RecordingCommercialActions(recording: LiveTvRecording, onAccepted: 
     val pending by RecordingCommercialDetection.pending.collectAsStateWithLifecycle()
     // Capture the opening owner before this asynchronous capability check can suspend.
     val supported by produceState(false, recording.id, recording.startedAtMs, recording.dir, recording.fileName) {
-        value = withContext(Dispatchers.IO) { RecordingCommercialPlatform.supports(recording) }
+        value = withContext(appIoDispatcher) { RecordingCommercialPlatform.supports(recording) }
     }
     if (!supported) return
     fun current(): Boolean = presence.value && currentActive.value && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&

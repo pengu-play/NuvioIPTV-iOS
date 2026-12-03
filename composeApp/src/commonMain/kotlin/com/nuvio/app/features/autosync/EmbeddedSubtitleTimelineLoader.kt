@@ -1,10 +1,10 @@
 package com.nuvio.app.features.autosync
 
+import com.nuvio.app.core.concurrent.appIoDispatcher
 import com.nuvio.app.features.player.SubtitleSyncCue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
@@ -166,7 +166,7 @@ internal object EmbeddedSubtitleTimelineLoader {
         return try {
             val loaded = try {
                 withTimeout(TOTAL_TIMEOUT_MS) {
-                    withContext(Dispatchers.IO) {
+                    withContext(appIoDispatcher) {
                         loadMatroskaCueIndex(sourceUrl, sourceHeaders)
                     }
                 }
