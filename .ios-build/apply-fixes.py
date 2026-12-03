@@ -314,6 +314,20 @@ def fix_ios_tabs() -> None:
     note("Live TV tab in the iOS native tab bar")
 
 
+def fix_ios_live_tv_files() -> None:
+    """Replace the iOS Live TV storage stub with the Application Support implementation."""
+    template = ROOT / ".ios-build/LiveTvFiles.ios.kt"
+    target = IOS_MAIN / "kotlin/com/nuvio/app/features/livetv/data/LiveTvFiles.ios.kt"
+    if not template.exists():
+        raise RuntimeError("missing .ios-build/LiveTvFiles.ios.kt")
+    text = template.read_text(encoding="utf-8")
+    current = target.read_text(encoding="utf-8") if target.exists() else ""
+    if current != text:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+        note(f"iOS Live TV storage: {target.relative_to(ROOT)}")
+
+
 def verify() -> list[str]:
     problems: list[str] = []
     for base in (COMMON, IOS_MAIN, IOS_FULL, FULL_COMMON):
@@ -339,6 +353,13 @@ def verify() -> list[str]:
             for symbol in ("precomposedStringWithCanonicalMapping", "precomposedStringWithCompatibilityMapping"):
                 if f".{symbol}" in text and f"import platform.Foundation.{symbol}" not in text:
                     problems.append(f"missing {symbol} import: {rel}")
+    live_tv_files = IOS_MAIN / "kotlin/com/nuvio/app/features/livetv/data/LiveTvFiles.ios.kt"
+    if live_tv_files.exists():
+        text = read(live_tv_files)
+        if "Nuvio iOS Live TV storage" not in text:
+            problems.append("iOS Live TV storage implementation not applied")
+        if "Live TV isn't available on this platform yet" in text:
+            problems.append("iOS Live TV storage still stubbed")
     content = ROOT / "iosApp/iosApp/ContentView.swift"
     if content.exists() and "case liveTv" not in read(content):
         problems.append("Live TV tab missing from iosApp ContentView.swift")
@@ -351,6 +372,7 @@ def main() -> int:
     fix_dispatchers_io()
     fix_ios_actuals()
     fix_ios_tabs()
+    fix_ios_live_tv_files()
     problems = verify()
     if changed:
         print("Applied:")
