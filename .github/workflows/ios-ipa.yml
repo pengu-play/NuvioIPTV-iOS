@@ -1,34 +1,98 @@
-name: Build full IPA
+name: Build iOS IPA
 
+# Polls the upstream app repository. When main moves, the tree is synced here, the Kotlin/Native
+# portability fixes are applied, and a new unsigned IPA is built and attached to the rolling
+# `ios-latest` release. A successful build records the upstream commit so it is built once.
 on:
   workflow_dispatch:
     inputs:
-      configuration:
-        description: Build configuration
-        required: true
-        type: choice
-        options:
-          - Release
-          - Debug
-        default: Release
+      force_build:
+        description: Build even when upstream main has not changed
+        type: boolean
+        default: true
+  schedule:
+    - cron: "*/30 * * * *"
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: nuvio-ios-ipa
+  cancel-in-progress: false
 
 jobs:
+  sync:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.detect.outputs.changed }}
+      sha: ${{ steps.detect.outputs.sha }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Check out build repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Detect upstream main
+        id: detect
+        run: |
+          set -euo pipefail
+          UP=$(git ls-remote https://github.com/homelessbrian/NuvioPlusIPTV-Mobile.git refs/heads/main | cut -f1)
+          LAST=$(cat .ios-build/upstream-commit 2>/dev/null || true)
+          echo "sha=$UP" >> "$GITHUB_OUTPUT"
+          if [ "$UP" = "$LAST" ] && [ "${{ inputs.force_build }}" != "true" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Upstream unchanged at $UP"
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Building upstream $UP (last built: ${LAST:-never})"
+          fi
+
+      - name: Sync upstream and apply Kotlin/Native fixes
+        if: steps.detect.outputs.changed == 'true'
+        run: |
+          set -euo pipefail
+          SHA="${{ steps.detect.outputs.sha }}"
+          git config user.name "nuvio-ios-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git fetch --depth=1 https://github.com/homelessbrian/NuvioPlusIPTV-Mobile.git main
+          rm -rf /tmp/keep && mkdir -p /tmp/keep
+          cp -a .github .ios-build scripts /tmp/keep/
+          git read-tree -u --reset FETCH_HEAD
+          cp -a /tmp/keep/. .
+          rm -rf .github/workflows && mkdir -p .github/workflows
+          cp -a /tmp/keep/.github/workflows/. .github/workflows/
+          chmod +x scripts/*.sh .ios-build/apply-fixes.py
+          python3 .ios-build/apply-fixes.py
+          git add -A
+          git add -f scripts .github .ios-build
+          if git diff --cached --quiet; then
+            echo "Tree already matches upstream $SHA"
+          else
+            git commit -m "Sync NuvioPlusIPTV-Mobile ${SHA:0:7} and apply Kotlin/Native fixes"
+            git push origin HEAD:main
+          fi
+
+      - name: Read app version
+        id: version
+        run: |
+          VERSION=$(sed -nE 's/^[[:space:]]*MARKETING_VERSION[[:space:]]*=[[:space:]]*([^[:space:]#]+).*$/\1/p' iosApp/Configuration/Version.xcconfig | head -1)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
   build:
-    name: Unsigned full ${{ inputs.configuration }} IPA
+    name: Unsigned full Debug IPA
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
     runs-on: xcode-27
     timeout-minutes: 300
     env:
       GRADLE_OPTS: -Dfile.encoding=UTF-8
-      IOS_CONFIGURATION: ${{ inputs.configuration }}
+      IOS_CONFIGURATION: Debug
       KOTLIN_DAEMON_JVMARGS: -Xmx2048M
       NUVIO_GRADLE_JVMARGS: -Xmx4608M -Dfile.encoding=UTF-8 -XX:MaxMetaspaceSize=768M
       NUVIO_KOTLIN_NATIVE_JVMARGS: -Xmx4608M
-
     steps:
-      - name: Check out source
+      - name: Check out synced source
         uses: actions/checkout@v4
 
       - name: Set up Java
@@ -84,10 +148,52 @@ jobs:
       - name: Build unsigned IPA
         run: ./scripts/build-ios-ipa.sh
 
-      - name: Upload IPA
+      - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
         with:
-          name: nuvio-iptv-ios-ipa
+          name: nuvio-ios-ipa
           path: build/ios-ipa/*.ipa
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
+
+      - name: Publish rolling release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          IPA=$(find build/ios-ipa -maxdepth 1 -name '*.ipa' -print -quit)
+          [ -n "$IPA" ] || { echo "No IPA produced"; exit 1; }
+          cp "$IPA" NuvioIPTV-ios-latest.ipa
+          if gh release view ios-latest -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload ios-latest NuvioIPTV-ios-latest.ipa -R "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create ios-latest -R "$GITHUB_REPOSITORY" --title "Nuvio + IPTV iOS — latest" \
+              NuvioIPTV-ios-latest.ipa
+          fi
+          gh release edit ios-latest -R "$GITHUB_REPOSITORY" \
+            --notes "Automatically built from NuvioPlusIPTV-Mobile main \`${{ needs.sync.outputs.sha }}\` (version ${{ needs.sync.outputs.version }}). Unsigned Debug IPA; re-sign before installing."
+
+  mark:
+    name: Record successful build
+    needs: [sync, build]
+    if: needs.build.result == 'success' && needs.sync.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out build repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Save upstream commit
+        run: |
+          set -euo pipefail
+          SHA="${{ needs.sync.outputs.sha }}"
+          git config user.name "nuvio-ios-bot"
+          git config user.email "actions@users.noreply.github.com"
+          printf '%s\n' "$SHA" > .ios-build/upstream-commit
+          git add .ios-build/upstream-commit
+          if git diff --cached --quiet; then
+            exit 0
+          fi
+          git commit -m "Record successful iOS build for ${SHA:0:7}"
+          git push origin HEAD:main
