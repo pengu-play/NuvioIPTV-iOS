@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.sports
 
+import com.nuvio.app.core.concurrent.appIoDispatcher
 import com.nuvio.app.features.livetv.data.LiveTvDirs
 import com.nuvio.app.features.livetv.data.LiveTvFiles
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
@@ -9,7 +10,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
@@ -118,7 +118,7 @@ internal object SportsPlayerRepository {
         override fun modified(name: String) = LiveTvFiles.lastModified(LiveTvDirs.SPORTS, name)
         override fun delete(name: String) = LiveTvFiles.delete(LiveTvDirs.SPORTS, name)
     }, LiveTvClock::nowMs)
-    private val cache by lazy { SportsRosterCache(CoroutineScope(SupervisorJob() + Dispatchers.IO), files, SportsRosterTransport.shared::get) }
+    private val cache by lazy { SportsRosterCache(CoroutineScope(SupervisorJob() + appIoDispatcher), files, SportsRosterTransport.shared::get) }
 
     suspend fun roster(team: TeamInfo, profileId: Int): SportsRoster? = cache.roster(team) {
         profileId == LiveTvPreferences.activeProfile.value && profileId == ProfileRepository.activeProfileId &&

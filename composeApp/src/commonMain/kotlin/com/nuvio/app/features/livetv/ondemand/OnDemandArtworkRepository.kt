@@ -1,5 +1,6 @@
 package com.nuvio.app.features.livetv.ondemand
 
+import com.nuvio.app.core.concurrent.appIoDispatcher
 import com.nuvio.app.features.addons.AddonRepository
 import com.nuvio.app.features.addons.ManagedAddon
 import com.nuvio.app.features.livetv.data.LiveTvPreferences
@@ -26,7 +27,7 @@ internal data class OnDemandArtworkRequest(val key: String, val profile: Int, va
 
 /** Artwork never becomes a new playback/catalog identity. No startup hook or metadata sweep. */
 internal object OnDemandArtworkRepository {
-    private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.IO) }
+    private val scope by lazy { CoroutineScope(SupervisorJob() + appIoDispatcher) }
     private val cache by lazy { OnDemandArtworkCache(scope, OnDemandArtworkDisk, LiveTvClock::nowMs) }
     private val catalogs by lazy { OnDemandArtworkCatalogs() }
     private val categoryLock = Mutex()

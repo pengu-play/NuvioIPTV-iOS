@@ -1,9 +1,9 @@
 package com.nuvio.app.features.autosync
 
+import com.nuvio.app.core.concurrent.appIoDispatcher
 import com.nuvio.app.core.ui.NuvioToastController
 import kotlinx.cinterop.BetaInteropApi
 import kotlinx.cinterop.ExperimentalForeignApi
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import platform.Foundation.NSCachesDirectory
@@ -20,7 +20,7 @@ internal object IosAutoSyncMpvPlatform : AutoSyncMpvPlatform {
 
     @OptIn(ExperimentalForeignApi::class, BetaInteropApi::class)
     override suspend fun writeSubtitleFile(fileName: String, stalePrefix: String, content: String): String? =
-        withContext(Dispatchers.IO) {
+        withContext(appIoDispatcher) {
             val caches = NSSearchPathForDirectoriesInDomains(NSCachesDirectory, NSUserDomainMask, true)
                 .firstOrNull() as? String ?: return@withContext null
             val directory = "$caches/subtitles"

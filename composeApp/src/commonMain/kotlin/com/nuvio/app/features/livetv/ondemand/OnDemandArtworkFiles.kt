@@ -1,8 +1,8 @@
 package com.nuvio.app.features.livetv.ondemand
 
+import com.nuvio.app.core.concurrent.appIoDispatcher
 import com.nuvio.app.features.livetv.data.LiveTvDirs
 import com.nuvio.app.features.livetv.data.LiveTvFiles
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -43,7 +43,7 @@ internal object OnDemandArtworkDisk : OnDemandArtworkFiles {
     private val namePattern = Regex("ondemand_art_[0-9a-f]{64}")
     private fun name(key: String): String { require(keyPattern.matches(key)); return "ondemand_art_$key" }
 
-    override suspend fun read(key: String): OnDemandArtworkSaved? = withContext(Dispatchers.IO) { lock.withLock {
+    override suspend fun read(key: String): OnDemandArtworkSaved? = withContext(appIoDispatcher) { lock.withLock {
         val file = name(key)
         if (LiveTvFiles.size(LiveTvDirs.STATE, file) > OnDemandArtworkCodec.MAX_TEXT) return@withLock null
         val text = LiveTvFiles.readChunks(LiveTvDirs.STATE, file) { chunks ->
@@ -57,7 +57,7 @@ internal object OnDemandArtworkDisk : OnDemandArtworkFiles {
         OnDemandArtworkCodec.decode(key, text)
     } }
 
-    override suspend fun write(key: String, value: OnDemandArtworkSaved, current: () -> Boolean) = withContext(Dispatchers.IO) { lock.withLock {
+    override suspend fun write(key: String, value: OnDemandArtworkSaved, current: () -> Boolean) = withContext(appIoDispatcher) { lock.withLock {
         currentCoroutineContext().ensureActive()
         if (!current()) return@withLock
         val text = OnDemandArtworkCodec.encode(key, value)
